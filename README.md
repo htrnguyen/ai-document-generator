@@ -1,5 +1,5 @@
 ---
-title: Cerebras PDF Gen
+title: Groq PDF Gen
 emoji: 🚀
 colorFrom: blue
 colorTo: indigo
@@ -7,17 +7,20 @@ sdk: docker
 pinned: false
 ---
 
-# Cerebras PDF Generator 🚀
+# Groq PDF Generator 🚀
 
-**Cerebras PDF Generator** là một ứng dụng Web tự động sinh ra hàng loạt các tài liệu học thuật và kiến thức chuyên sâu dưới định dạng PDF chuẩn xác, sử dụng sức mạnh xử lý siêu tốc của **Cerebras Llama-3 70B**. Dự án được xây dựng dựa trên kiến trúc OOP Clean Architecture tối ưu hóa để triển khai linh hoạt (Docker, Hugging Face Spaces, Render, GitHub Pages kết nối Backend).
+**Groq PDF Generator** tự động chọn chủ đề hữu ích, tạo nội dung bằng Groq và xuất hàng loạt tài liệu PDF. Model mặc định là `openai/gpt-oss-20b`; có thể đổi bằng biến môi trường `GROQ_MODEL`.
+
+Tốc độ mặc định dùng 2 request song song và tối đa 1.200 token mỗi tài liệu để nằm trong free-tier 8K TPM. Có thể chỉnh bằng `GENERATION_WORKERS` (1-4) và `DOCUMENT_MAX_TOKENS`.
 
 ---
 
 ## 🌟 Tính Năng Nổi Bật
 
-- **Sinh Ý Tưởng Ngẫu Nhiên**: Tích hợp Cerebras API để tạo ra các kịch bản, chủ đề giáo dục và khoa học ngẫu nhiên hoàn toàn bằng Tiếng Việt (800-1200 từ).
+- **Sinh Ý Tưởng Ngẫu Nhiên**: Groq AI tự chọn các chủ đề cụ thể, hữu ích và tạo nội dung ở ngôn ngữ phù hợp.
+- **Model theo tài khoản**: Backend tự chọn model ưu tiên đang khả dụng, tránh phụ thuộc vào model đã bị gỡ.
 - **Trình Bày Tự Động (PDF)**: Sử dụng thư viện `ReportLab` và phông chữ tùy chỉnh (`SVN-Arial`) để dàn trang tự động 100% PDF tiếng Việt không bị lỗi font hay bố cục.
-- **Xử Lý Hàng Loạt (Batch Processing)**: Khả năng tạo một lúc 5-20 file PDF và đóng gói thành tệp tin `.zip` duy nhất, tiết kiệm thời gian đáng kể.
+- **Xử Lý Hàng Loạt (Batch Processing)**: Tạo tối đa 5 file PDF mỗi lượt và đóng gói thành một tệp `.zip`.
 - **Quyền Riêng Tư Tuyệt Đối**: 
   - API Key chỉ sử dụng tạm thời trên RAM để xử lý, không bao giờ sao lưu hay lưu vết (Logs).
   - Tệp tải xuống (ZIP) được truyền tải trung gian và thiết lập tự hủy qua `tmpfiles.org`.
@@ -36,7 +39,7 @@ Dự án đã được tích hợp sẵn 100% tài nguyên (`Dockerfile` & `requ
 
 ### 2. Cài Đặt và Chạy Tại Máy Tính (Local)
 
-**Yêu cầu môi trường:** Python 3.9+ 
+**Yêu cầu môi trường:** Python 3.10+
 
 1. **Clone mã nguồn:**
    ```bash
