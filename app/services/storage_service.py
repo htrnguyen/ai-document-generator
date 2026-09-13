@@ -30,6 +30,7 @@ class StorageService:
         response = requests.post(
             "https://tmpfiles.org/api/v1/upload",
             files={"file": (zip_filename, zip_buffer)},
+            timeout=30,
         )
         zip_buffer.close()
 

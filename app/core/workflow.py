@@ -1,5 +1,7 @@
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import traceback
 import io
+import os
 from app.models.state import global_state
 from app.services.ai_service import AIService
 from app.services.pdf_service import PDFService
@@ -7,44 +9,39 @@ from app.services.storage_service import StorageService
 
 class DocumentGenerationWorkflow:
     @staticmethod
-    def run(api_key: str, num_files: int):
+    def run(api_key: str, num_files: int, model: str = None):
         """Background task to sequence the generator calls."""
         global_state.start_generation(num_files)
         
         try:
-            ai_service = AIService(api_key=api_key)
+            ai_service = AIService(api_key=api_key, model=model)
 
-            global_state.add_message(f"Asking AI to invent {num_files} distinct topics...")
-            topic_areas = ai_service.generate_topics(num_files)
-            global_state.add_message(f"Successfully drew {len(topic_areas)} distinct topics from AI.")
+            # ponytail: cap concurrency at 4; raise only when Groq quota permits.
+            workers = min(num_files, max(1, min(4, int(os.getenv("GENERATION_WORKERS", "2")))))
+            global_state.add_message(f"Generating {num_files} documents with {workers} parallel requests...")
 
-            for i in range(1, num_files + 1):
-                if not global_state.is_currently_running:
-                    break
+            def create_document(index):
+                _, base_filename, content = ai_service.generate_single_document_content()
+                with io.BytesIO() as pdf_buffer:
+                    if not PDFService.create_pdf(pdf_buffer, content):
+                        raise RuntimeError("PDF writing failed internally")
+                    return index, base_filename, pdf_buffer.getvalue()
 
-                current_topic = topic_areas[i - 1]
-                global_state.add_message(f"Generating file {i}/{num_files}: {current_topic}...")
-
-                try:
-                    full_topic, base_filename, content = ai_service.generate_single_document_content(current_topic)
-                    
-                    pdf_buffer = io.BytesIO()
-                    success = PDFService.create_pdf(pdf_buffer, content)
-                    
-                    if success:
-                        pdf_bytes = pdf_buffer.getvalue()
-                        pdf_buffer.close()
-                        
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                futures = {
+                    executor.submit(create_document, i): i
+                    for i in range(1, num_files + 1)
+                }
+                for future in as_completed(futures):
+                    i = futures[future]
+                    try:
+                        _, base_filename, pdf_bytes = future.result()
                         global_state.increment_completed(f"{base_filename}.pdf", pdf_bytes)
                         global_state.add_message(f"[{i}] Created: {base_filename}.pdf")
-                    else:
-                        raise RuntimeError("PDF writing failed internally")
-                        
-                except Exception as e:
-                    error_msg = str(e)
-                    traceback.print_exc()
-                    global_state.increment_failed()
-                    global_state.add_message(f"[{i}] Failed: {error_msg[:100]}")
+                    except Exception as e:
+                        traceback.print_exc()
+                        global_state.increment_failed()
+                        global_state.add_message(f"[{i}] Failed: {str(e)[:100]}")
 
             # Upload phase if at least one file succeeded
             status = global_state.get_public_status()

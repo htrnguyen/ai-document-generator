@@ -1,7 +1,7 @@
 fastapi
 uvicorn
 reportlab
-cerebras_cloud_sdk
+groq
 requests
 python-dotenv
 python-multipart

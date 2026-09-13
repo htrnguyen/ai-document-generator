@@ -1,103 +1,70 @@
-import json
-import time
+import os
+import random
 import re
+import time
 from typing import List, Tuple
-from cerebras.cloud.sdk import Cerebras
+from groq import Groq, RateLimitError
 
 from app.services.prompt_service import PromptService
 
+DEFAULT_MODEL = "openai/gpt-oss-20b"
+
 
 class AIService:
-    def __init__(self, api_key: str):
+    def __init__(self, api_key: str, model: str = None):
         self.api_key = api_key
-        """Initialize Cerebras client with API Key"""
-        self.client = Cerebras(api_key=api_key)
+        self.model = model or os.getenv("GROQ_MODEL", DEFAULT_MODEL)
+        self.client = Groq(api_key=api_key, max_retries=0)
 
     @staticmethod
-    def verify_api_key(api_key: str) -> bool:
-        """Perform a quick, low-cost check to verify if the API key is active"""
-        try:
-            temp_client = Cerebras(api_key=api_key)
-            # Perform a minimal 1-token request to strictly force authentication
-            temp_client.chat.completions.create(
-                model="llama3.1-8b",
-                messages=[{"role": "user", "content": "hi"}],
-                max_completion_tokens=1
-            )
-            return True
-        except Exception:
-            return False
+    def list_models(api_key: str) -> List[str]:
+        preferred = os.getenv("GROQ_MODEL", DEFAULT_MODEL)
+        models = Groq(api_key=api_key, max_retries=0).models.list().data
+        text_models = [
+            model.id
+            for model in models
+            if model.active and (model.context_window or 0) >= 8192
+        ]
+        return sorted(text_models, key=lambda model: (model != preferred, model))
 
-    def generate_topics(self, num_topics: int) -> List[str]:
-        prompt = f'Tạo một mảng JSON chứa {num_topics} chủ đề học thuật hoặc kiến thức phổ thông ngẫu nhiên (hoàn toàn bằng Tiếng Việt). Mỗi chủ đề mang tính giáo dục chuyên sâu, ngẫu nhiên ở đa dạng các lĩnh vực như Lịch sử, Địa lý, Toán, Lý, Hóa, Sinh... Trả về đúng 1 JSON object có dạng: {{\n"topics": [ "chủ đề 1", "chủ đề 2", ... ]\n}}'
-
-        try:
-            response = self.client.chat.completions.create(
-                model="llama3.1-8b",
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "Bạn là chuyên gia giáo dục. Chỉ trả về JSON thuần hợp lệ, không text nào khác.",
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-                temperature=0.9,
-                max_completion_tokens=4096,
-                response_format={"type": "json_object"},
-            )
-
-            data = json.loads(response.choices[0].message.content.strip())
-            topics = data.get("topics", [])
-
-            # Fill with fallbacks if generation comes up short
-            if len(topics) < num_topics:
-                fallbacks = PromptService.get_fallback_topics()
-                import random
-
-                while len(topics) < num_topics:
-                    topics.append(random.choice(fallbacks))
-
-            return topics[:num_topics]
-        except Exception as e:
-            raise RuntimeError(f"Failed to generate topics: {e}")
-
-    def generate_single_document_content(
-        self, chosen_area: str
-    ) -> Tuple[str, str, str]:
+    def generate_single_document_content(self) -> Tuple[str, str, str]:
         """Returns (full_topic, base_filename, markdown_content)"""
-        prompt = PromptService.construct_single_prompt(chosen_area)
+        prompt = PromptService.construct_single_prompt()
         system_role = PromptService.get_system_role()
 
-        data = None
         for attempt in range(2):
             try:
                 response = self.client.chat.completions.create(
-                    model="llama3.1-8b",
+                    model=self.model,
                     messages=[
                         {"role": "system", "content": system_role},
                         {"role": "user", "content": prompt},
                     ],
-                    temperature=0.9,
-                    max_completion_tokens=4096,
-                    response_format={"type": "json_object"},
+                    temperature=0.6,
+                    max_completion_tokens=int(os.getenv("DOCUMENT_MAX_TOKENS", "1200")),
                 )
-
-                response_text = response.choices[0].message.content.strip()
-                data = json.loads(response_text)
-                break  # Success
-            except json.JSONDecodeError as e:
+                break
+            except RateLimitError as exc:
                 if attempt == 1:
-                    raise Exception(
-                        f"Failed to parse JSON after 2 attempts. LLM Error: {e}"
-                    )
-                time.sleep(1)  # Wait 1s and retry
+                    raise
+                try:
+                    retry_after = float(exc.response.headers.get("retry-after", "5"))
+                except ValueError:
+                    retry_after = 5
+                time.sleep(retry_after + random.uniform(0.2, 0.8))
+        content = response.choices[0].message.content.strip()
+        if not content:
+            raise RuntimeError("Groq returned empty document content")
 
-        full_topic = data.get("full_topic", "Untitled Topic").strip()
-        short_topic = data.get("short_topic", "generated_doc").strip()
-        content = data.get("content", "No content generated.").strip()
-
-        cleaned_short_topic = re.sub(r'[\\/:*?"<>|]', "", short_topic).strip()
-        import random
+        full_topic = next(
+            (
+                line[2:].strip(" *_`")
+                for line in content.splitlines()
+                if line.startswith("# ")
+            ),
+            "Useful Reference",
+        )
+        cleaned_short_topic = re.sub(r'[\\/:*?"<>|]', "", full_topic).strip()
 
         base_filename = (
             f"[Reference][AI][{cleaned_short_topic[:70]}][{random.randint(1000,9999)}]"

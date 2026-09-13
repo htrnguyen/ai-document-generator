@@ -1,15 +1,12 @@
-import io
+import os
 import re
-from io import BytesIO
+from xml.sax.saxutils import escape
 
 from reportlab.lib.pagesizes import A4
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+from reportlab.platypus import SimpleDocTemplate, Paragraph
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-import xml.etree.ElementTree as ET
-
-import os
 
 try:
     current_dir = os.path.dirname(
@@ -79,8 +76,23 @@ class PDFService:
                 spaceAfter=10,
                 alignment=0,
             )
+            bullet_style = ParagraphStyle(
+                "BulletStyle",
+                parent=custom_style,
+                leftIndent=18,
+                firstLineIndent=0,
+                bulletIndent=5,
+            )
 
             story = []
+
+            def inline_markdown(text):
+                text = escape(text)
+                text = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', text)
+                text = re.sub(r'__(.*?)__', r'<b>\1</b>', text)
+                text = re.sub(r'\*(.*?)\*', r'<i>\1</i>', text)
+                text = re.sub(r'_(.*?)_', r'<i>\1</i>', text)
+                return re.sub(r'`(.*?)`', r'\1', text)
 
             lines = markdown_text.split("\n")
             for line in lines:
@@ -88,20 +100,17 @@ class PDFService:
                 if not line:
                     continue
                 if line.startswith("# "):
-                    story.append(Paragraph(line[2:], title_style))
+                    story.append(Paragraph(inline_markdown(line[2:]), title_style))
                 elif line.startswith("## "):
-                    story.append(Paragraph(line[3:], heading_style))
+                    story.append(Paragraph(inline_markdown(line[3:]), heading_style))
                 elif line.startswith("### "):
-                    story.append(Paragraph(line[4:], heading_style))
+                    story.append(Paragraph(inline_markdown(line[4:]), heading_style))
+                elif line.startswith(("- ", "* ")):
+                    story.append(
+                        Paragraph(inline_markdown(line[2:]), bullet_style, bulletText="•")
+                    )
                 else:
-                    line = re.sub(r'\*\*(.*?)\*\*', rf'<font name="{bold_font}">\1</font>', line)
-                    line = re.sub(r'\*(.*?)\*', r'\1', line)
-                    line = re.sub(r'__(.*?)__', rf'<font name="{bold_font}">\1</font>', line)
-                    line = re.sub(r'_(.*?)_', r'\1', line)
-                    
-                    line = line.replace("### ", "").replace("## ", "")
-                    
-                    story.append(Paragraph(line, custom_style))
+                    story.append(Paragraph(inline_markdown(line), custom_style))
 
             def add_footer(canvas, doc):
                 canvas.saveState()
@@ -110,7 +119,7 @@ class PDFService:
                 canvas.drawCentredString(
                     A4[0] / 2.0,
                     20,
-                    "Nội dung được tạo bởi Cerebras Llama-3 70B. Vui lòng kiểm tra lại nội dung trước khi sử dụng.",
+                    f"AI-generated with Groq - verify important information - Page {doc.page}",
                 )
                 canvas.restoreState()
 

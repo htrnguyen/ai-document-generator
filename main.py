@@ -5,7 +5,7 @@ import uvicorn
 
 from app.api.endpoints import router as api_router
 
-app = FastAPI(title="Cerebras Document Generator")
+app = FastAPI(title="Groq Document Generator")
 
 # Include the endpoints router
 app.include_router(api_router)

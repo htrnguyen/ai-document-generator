@@ -17,7 +17,7 @@ class UIController {
         this.downloadContainer = document.getElementById("download-link-container");
         this.downloadLink = document.getElementById("download-link");
 
-        this.fileCount = 10;
+        this.fileCount = 5;
         this.setupEventListeners();
     }
 
@@ -35,7 +35,7 @@ class UIController {
     }
 
     updateCount(val) {
-        this.fileCount = Math.max(1, Math.min(20, val));
+        this.fileCount = Math.max(1, Math.min(5, val));
         this.countDisplay.innerText = this.fileCount;
         this.presetBtns.forEach((btn) => {
             if (parseInt(btn.innerText) === this.fileCount) {
@@ -58,8 +58,8 @@ class UIController {
 
     showError(msg) {
         let localizedMsg = msg;
-        if (msg === "Please enter your Cerebras API Key") {
-            localizedMsg = "Vui lòng nhập API Key hợp lệ của Cerebras";
+        if (msg === "Please enter your Groq API Key") {
+            localizedMsg = "Vui lòng nhập Groq API Key hợp lệ";
         }
         this.errorMsg.innerText = localizedMsg;
         this.errorMsg.classList.remove("hidden");
@@ -80,7 +80,7 @@ class UIController {
         this.progressText.innerText = "0%";
         this.statusText.innerText = "Đang khởi tạo...";
         this.pingIndicator.classList.add("animate-ping");
-        this.logText.innerText = "Đang kết nối tới Cerebras API...";
+        this.logText.innerText = "Đang kết nối tới Groq API...";
     }
 
     updateProgress(percentage, completedFiles, targetFiles, latestMessage) {
@@ -100,20 +100,8 @@ class UIController {
         if (data.download_url) {
             this.downloadLink.href = data.download_url;
             this.downloadContainer.classList.remove("hidden");
-
-            this.downloadLink.onclick = async () => {
-                try {
-                    await fetch("/api/reset", { method: "POST" });
-                } catch (e) { }
-                setTimeout(() => {
-                    this.downloadContainer.classList.add("hidden");
-                    this.progressContainer.classList.add("hidden");
-                    this.statusText.innerText = "";
-                    this.logText.innerText = "";
-                    this.progressBar.style.width = "0%";
-                    this.progressText.innerText = "0%";
-                }, 1000);
-            };
+            fetch("/api/reset", { method: "POST", keepalive: true });
+            window.location.assign(data.download_url);
         }
         setTimeout(() => this.resetGenerateButton(), 5000);
     }
@@ -132,19 +120,19 @@ class UIController {
         const texts = {
             'terms': {
                 title: 'Điều Khoản Sử Dụng (Terms)',
-                html: '<p>Tất cả nội dung được biên soạn bởi ứng dụng này đều do Trí tuệ Nhân tạo (Cerebras Llama-3 70B) tự động tổng hợp dựa trên kiến thức chung.</p><p>Hệ thống chỉ đóng vai trò tự động hóa. <b>Chúng tôi hoàn toàn không chịu trách nhiệm pháp lý</b> về tính chính xác của thông tin, các rủi ro bản quyền hay bất kỳ sai sót thực tế (hallucinations) nào có thể xuất hiện trong nội dung văn bản. Việc sử dụng, phát hành hoặc thương mại hóa các tài liệu này là rủi ro và trách nhiệm hoàn toàn thuộc về phía người dùng.</p>'
+                html: '<p>Tất cả nội dung được ứng dụng tự động tổng hợp bằng AI thông qua Groq.</p><p>Hệ thống chỉ đóng vai trò tự động hóa. <b>Chúng tôi hoàn toàn không chịu trách nhiệm pháp lý</b> về tính chính xác của thông tin, các rủi ro bản quyền hay bất kỳ sai sót thực tế nào có thể xuất hiện trong nội dung văn bản. Việc sử dụng, phát hành hoặc thương mại hóa các tài liệu này là trách nhiệm của người dùng.</p>'
             },
             'privacy': {
                 title: 'Chính Sách Bảo Mật (Privacy)',
-                html: '<p>Tôn trọng tối đa quyền riêng tư: Ứng dụng Không yêu cầu người dùng đăng nhập và Không lưu trữ bất cứ tài nguyên hoặc lịch sử tạo PDF nào trên môi trường máy chủ lâu dài.</p><p>Tất cả tài liệu nén (ZIP) sau khi được tải lên máy chủ trung gian `Tmpfiles.org` sẽ tuân theo thiết lập tự hủy của nền tảng đó. <b>Cerebras API Key</b> của bạn chỉ được hệ thống dùng tạm và sẽ bị xóa ngay lập tức khỏi bộ nhớ (RAM) sau khi tiến trình hoàn tất. Chúng tôi không thu thập Log API Key.</p>'
+                html: '<p>Ứng dụng không yêu cầu đăng nhập và không lưu trữ lâu dài tài nguyên hoặc lịch sử tạo PDF.</p><p>Tệp ZIP trên Tmpfiles.org tuân theo chính sách lưu trữ của dịch vụ đó. <b>Groq API Key</b> chỉ được dùng trong bộ nhớ khi xử lý và không được ghi vào log.</p>'
             },
             'support': {
                 title: 'Hỗ Trợ (Support)',
-                html: '<p>Nếu hệ thống báo lỗi trong quá trình chạy (Error during generation) hoặc bị kẹt mạng, 99% nguyên nhân đến từ việc API Key của bạn bị hết hạn mức (Rate Limit) hoặc cấu hình Cerebras Cloud thay đổi. Vui lòng kiểm tra lại tài khoản API.</p><p>Hệ thống mã nguồn đã được tối ưu hóa toàn diện theo chuẩn OOP Clean Architecture, mọi lỗi logic còn tồn đọng xin tiếp tục gửi Feedback vào Repository lưu trữ mã nguồn.</p>'
+                html: '<p>Nếu quá trình tạo bị lỗi hoặc chậm, hãy kiểm tra Groq API Key và hạn mức miễn phí trong Groq Console.</p>'
             },
             'howItWorks': {
                 title: 'Hướng dẫn sử dụng (How it works)',
-                html: '<ul class="list-disc pl-4 space-y-2 mb-4"><li><b>Bước 1:</b> Hệ thống gọi API đến mô hình ngôn ngữ Llama-3 70B thông qua nền tảng Cerebras Cloud để tự động lên ý tưởng.</li><li><b>Bước 2:</b> AI sẽ sinh ra các văn bản (khoảng 800-1200 từ) về các chủ đề ngẫu nhiên theo cấu trúc được thiết lập sẵn.</li><li><b>Bước 3:</b> Nội dung văn bản được hệ thống tự động biên dịch và tạo thành file định dạng PDF thông qua thư viện ReportLab.</li><li><b>Bước 4:</b> Toàn bộ các file PDF sinh ra được nén chung thành 1 tập tin ZIP và tải lên dịch vụ lưu trữ trung gian <a href="https://tmpfiles.org/" target="_blank" class="text-blue-500 hover:underline">tmpfiles.org</a>.</li><li><b>Bước 5:</b> Hệ thống sẽ trả về đường dẫn tải xuống tập tin ZIP. Mọi dữ liệu tạm thời trên ứng dụng sẽ được gỡ bỏ ngay sau đó để giải phóng bộ nhớ.</li></ul>'
+                html: '<ul class="list-disc pl-4 space-y-2 mb-4"><li><b>Bước 1:</b> Groq AI tự chọn các chủ đề có giá trị sử dụng.</li><li><b>Bước 2:</b> AI tạo nội dung tài liệu ở ngôn ngữ phù hợp.</li><li><b>Bước 3:</b> ReportLab chuyển nội dung thành PDF.</li><li><b>Bước 4:</b> Các PDF được nén thành ZIP và tải lên <a href="https://tmpfiles.org/" target="_blank" class="text-blue-500 hover:underline">tmpfiles.org</a>.</li><li><b>Bước 5:</b> Hệ thống trả về đường dẫn tải xuống và giải phóng dữ liệu tạm.</li></ul>'
             }
         };
 
@@ -184,7 +172,7 @@ class AppManager {
     async startGeneration() {
         const apiKey = this.ui.getApiKey();
         if (!apiKey) {
-            this.ui.showError("Vui lòng nhập API Key hợp lệ của Cerebras");
+            this.ui.showError("Vui lòng nhập Groq API Key hợp lệ");
             return;
         }
 
@@ -194,7 +182,10 @@ class AppManager {
             const res = await fetch("/api/start", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ api_key: apiKey, num_files: this.ui.fileCount }),
+                body: JSON.stringify({
+                    api_key: apiKey,
+                    num_files: this.ui.fileCount,
+                }),
             });
 
             const data = await res.json();
@@ -202,7 +193,7 @@ class AppManager {
                 throw new Error(data.message);
             }
 
-            this.pollInterval = setInterval(() => this.checkStatus(), 1000);
+            this.pollInterval = setInterval(() => this.checkStatus(), 5000);
         } catch (err) {
             this.ui.showError(err.message);
             this.ui.progressContainer.classList.add("hidden");
